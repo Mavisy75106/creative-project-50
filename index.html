@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geometry Proof Visualizer — OpenAI's Discrete Conjecture Disproved</title>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;--bg2:#12121a;--surface:#1a1a26;--surface2:#22222f;
+  --text:#e8e8f0;--text2:#9898a8;--accent:#6c5ce7;--accent2:#a29bfe;
+  --success:#00cec9;--warning:#fdcb6e;--danger:#e17055;
+  --radius:12px;--radius-sm:8px;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+#app{display:flex;flex-direction:column;height:100vh}
+
+/* Header */
+.header{padding:16px 24px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--surface);flex-shrink:0}
+.header h1{font-size:18px;font-weight:600;letter-spacing:-0.02em}
+.header h1 span{color:var(--accent2)}
+.header .badge{font-size:11px;padding:4px 10px;border-radius:20px;background:var(--surface2);color:var(--text2);border:1px solid rgba(255,255,255,0.06)}
+
+/* Main layout */
+.main{display:flex;flex:1;overflow:hidden}
+.canvas-wrap{flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+canvas#geo{width:100%;height:100%;display:block}
+
+/* Sidebar */
+.sidebar{width:320px;background:var(--bg2);border-left:1px solid var(--surface);padding:20px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;flex-shrink:0}
+.panel{background:var(--surface);border-radius:var(--radius);padding:16px;border:1px solid rgba(255,255,255,0.04)}
+.panel h3{font-size:13px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text2)}
+.panel h3 .icon{font-size:16px}
+
+/* Controls */
+.control-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.control-row label{font-size:13px;color:var(--text2)}
+.control-row .val{font-size:13px;color:var(--accent2);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent);height:4px;margin-top:4px;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent)}
+
+/* Buttons */
+.btn{padding:8px 16px;border-radius:var(--radius-sm);border:none;cursor:pointer;font-size:13px;font-weight:500;transition:all 0.2s}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent2)}
+.btn-outline{background:transparent;color:var(--text2);border:1px solid var(--surface2)}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent2)}
+.btn-outline.active{border-color:var(--accent);color:var(--accent2);background:rgba(108,92,231,0.1)}
+.btn-group{display:flex;gap:8px;margin-top:8px}
+.btn-group .btn{flex:1}
+
+/* Proof steps */
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{display:flex;align-items:flex-start;gap:12px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--bg);border-left:3px solid var(--surface2);transition:all 0.3s;cursor:pointer}
+.step.active{border-left-color:var(--accent);background:rgba(108,92,231,0.08)}
+.step.done{border-left-color:var(--success);opacity:0.6}
+.step-num{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0;background:var(--surface);color:var(--text2)}
+.step.active .step-num{background:var(--accent);color:#fff}
+.step.done .step-num{background:var(--success);color:#fff}
+.step-text{font-size:12px;color:var(--text2);line-height:1.5}
+.step.active .step-text{color:var(--text)}
+.step-title{font-size:12px;font-weight:600;margin-bottom:2px}
+
+/* Info cards */
+.info-card{padding:12px;background:var(--bg);border-radius:var(--radius-sm);margin-bottom:8px}
+.info-card .label{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em}
+.info-card .value{font-size:18px;font-weight:700;color:var(--accent2);margin-top:2px}
+.info-card .value.success{color:var(--success)}
+.info-card .value.warning{color:var(--warning)}
+
+/* Stats row */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{text-align:center;padding:12px;background:var(--bg);border-radius:var(--radius-sm)}
+.stat .stat-label{font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em}
+.stat .stat-val{font-size:20px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+
+/* Description */
+.desc{font-size:12px;color:var(--text2);line-height:1.6}
+.desc strong{color:var(--text)}
+
+/* Progress bar */
+.progress{height:3px;background:var(--surface2);border-radius:2px;overflow:hidden;margin-top:8px}
+.progress-fill{height:100%;background:var(--accent);border-radius:2px;transition:width 0.5s ease}
+
+/* Loading overlay */
+.loading{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:100;transition:opacity 0.5s}
+.loading.hidden{opacity:0;pointer-events:none}
+.loading-spinner{width:40px;height:40px;border:3px solid var(--surface);border-top-color:var(--accent);border-radius:50%;animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Responsive */
+@media(max-width:900px){
+  .sidebar{width:280px}
+}
+@media(max-width:700px){
+  .main{flex-direction:column}
+  .sidebar{width:100%;max-height:40vh;border-left:none;border-top:1px solid var(--surface)}
+}
+
+/* Scrollbar */
+.sidebar::-webkit-scrollbar{width:4px}
+.sidebar::-webkit-scrollbar-thumb{background:var(--surface2);border-radius:2px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <h1>Geometry Proof <span>Visualizer</span></h1>
+    <div class="badge">HN 771pts · OpenAI Discovery</div>
+  </div>
+  <div class="main">
+    <div class="canvas-wrap">
+      <canvas id="geo"></canvas>
+      <div class="loading" id="loading"><div class="loading-spinner"></div></div>
+    </div>
+    <div class="sidebar">
+      <!-- Mode selector -->
+      <div class="panel">
+        <h3><span class="icon">🔬</span> Visualization Mode</h3>
+        <div class="btn-group">
+          <button class="btn btn-outline active" onclick="setMode('conjecture')" id="btn-conjecture">Conjecture</button>
+          <button class="btn btn-outline" onclick="setMode('counter')" id="btn-counter">Counterexample</button>
+          <button class="btn btn-outline" onclick="setMode('compare')" id="btn-compare">Compare</button>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="panel">
+        <h3><span class="icon">⚙️</span> Parameters</h3>
+        <div class="control-row">
+          <label>Dimension</label>
+          <span class="val" id="dim-val">3</span>
+        </div>
+        <input type="range" id="dim-slider" min="2" max="5" value="3" oninput="updateDim(this.value)">
+        <div class="control-row" style="margin-top:12px">
+          <label>Complexity</label>
+          <span class="val" id="complex-val">50%</span>
+        </div>
+        <input type="range" id="complex-slider" min="10" max="100" value="50" oninput="updateComplex(this.value)">
+        <div class="control-row" style="margin-top:12px">
+          <label>Rotation Speed</label>
+          <span class="val" id="speed-val">1x</span>
+        </div>
+        <input type="range" id="speed-slider" min="1" max="5" value="1" oninput="updateSpeed(this.value)">
+        <div class="btn-group" style="margin-top:12px">
+          <button class="btn btn-primary" onclick="runProof()" id="run-proof-btn">▶ Run Proof</button>
+          <button class="btn btn-outline" onclick="resetView()">↺ Reset</button>
+        </div>
+      </div>
+
+      <!-- Proof Steps -->
+      <div class="panel">
+        <h3><span class="icon">📜</span> Proof Progress</h3>
+        <div class="steps" id="steps-container">
+          <div class="step" data-step="0">
+            <div class="step-num">1</div>
+            <div class="step-text"><div class="step-title">Define the Conjecture</div>Set up the discrete geometry problem</div>
+          </div>
+          <div class="step" data-step="1">
+            <div class="step-num">2</div>
+            <div class="step-text"><div class="step-title">Generate Candidates</div>AI searches for counterexamples</div>
+          </div>
+          <div class="step" data-step="2">
+            <div class="step-num">3</div>
+            <div class="step-text"><div class="step-title">Verify Counterexample</div>Validate the geometric violation</div>
+          </div>
+          <div class="step" data-step="3">
+            <div class="step-num">4</div>
+            <div class="step-text"><div class="step-title">Q.E.D.</div>Conjecture disproved</div>
+          </div>
+        </div>
+        <div class="progress"><div class="progress-fill" id="proof-progress" style="width:0%"></div></div>
+      </div>
+
+      <!-- Live Stats -->
+      <div class="panel">
+        <h3><span class="icon">📊</span> Live Metrics</h3>
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-label">Points</div>
+            <div class="stat-val" id="stat-points">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Direction</div>
+            <div class="stat-val" id="stat-direction">0</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Error</div>
+            <div class="stat-val warning" id="stat-error">0%</div>
+          </div>
+          <div class="stat">
+            <div class="stat-label">Confidence</div>
+            <div class="stat-val success" id="stat-confidence">0%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="panel">
+        <h3><span class="icon">ℹ️</span> About</h3>
+        <div class="desc">
+          <strong>OpenAI's model disproved</strong> a central conjecture in discrete geometry.
+          An AI model used systematic search to find a counterexample that had eluded
+          mathematicians for decades. This visualization shows the geometry of the proof —
+          the conjecture's claimed bound, the AI's counterexample construction, and the
+          verification of the geometric violation.
+        </div>
+        <div style="margin-top:12px">
+          <div class="info-card">
+            <div class="label">Source</div>
+            <div class="value" style="font-size:14px">openai.com</div>
+          </div>
+          <div class="info-card">
+            <div class="label">HN Discussion</div>
+            <div class="value" style="font-size:14px">771 pts · 562 comments</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// State
+let mode = 'conjecture';
+let dimension = 3;
+let complexity = 50;
+let speed = 1;
+let time = 0;
+let proofActive = false;
+let proofStep = -1;
+let particles = [];
+let shapes = [];
+
+const canvas = document.getElementById('geo');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  const wrap = canvas.parentElement;
+  canvas.width = wrap.clientWidth * devicePixelRatio;
+  canvas.height = wrap.clientHeight * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// 3D Math helpers
+function rotateX(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0], p[1]*c - p[2]*s, p[1]*s + p[2]*c];
+}
+function rotateY(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0]*c + p[2]*s, p[1], -p[0]*s + p[2]*c];
+}
+function rotateZ(p, a) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [p[0]*c - p[1]*s, p[0]*s + p[1]*c, p[2]];
+}
+
+function project(p3, cx, cy, scale) {
+  const perspective = 600;
+  const z = p3[2] + perspective;
+  const factor = perspective / Math.max(z, 1);
+  return {
+    x: cx + p3[0] * scale * factor,
+    y: cy + p3[1] * scale * factor,
+    z: p3[2]
+  };
+}
+
+// Generate geometric shapes
+function generatePolyhedron(dim, nPoints, scale) {
+  const points = [];
+  for (let i = 0; i < nPoints; i++) {
+    let p = [];
+    for (let d = 0; d < dim; d++) {
+      p.push((Math.random() - 0.5) * 2 * scale);
+    }
+    points.push(p);
+  }
+  return points;
+}
+
+function generateLines(points) {
+  const lines = [];
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const dist = Math.sqrt(points[i].reduce((s, v, k) => s + v * v, 0));
+      if (dist < 1.5) {
+        lines.push([i, j]);
+      }
+    }
+  }
+  return lines;
+}
+
+// Seeded PRNG for deterministic visuals
+function seededRandom(seed) {
+  let s = seed;
+  return function() {
+    s = (s * 16807 + 0) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+// Particle system
+function initParticles() {
+  particles = [];
+  const count = 80;
+  const rng = seededRandom(42);
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x: (rng() - 0.5) * 400,
+      y: (rng() - 0.5) * 400,
+      z: (rng() - 0.5) * 400,
+      vx: (rng() - 0.5) * 0.3,
+      vy: (render - 0.5) * 0.3,
+      vz: (rng() - 0.5) * 0.3,
+      size: rng() * 2 + 0.5,
+      alpha: rng() * 0.5 + 0.1,
+      color: rng() > 0.5 ? '108,92,231' : '162,155,254'
+    });
+  }
+}
+
+// Main render
+let mouseX = 0, mouseY = 0;
+let rotX = 0, rotY = 0;
+let targetRotX = 0.3, targetRotY = 0;
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouseX = e.clientX - rect.left - rect.width / 2;
+  mouseY = e.clientY - rect.top - rect.height / 2;
+  targetRotY = mouseX / rect.width * Math.PI;
+  targetRotX = -mouseY / rect.height * Math.PI * 0.5;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  mouseX = touch.clientX - rect.left - rect.width / 2;
+  mouseY = touch.clientY - rect.top - rect.height / 2;
+  targetRotY = mouseX / rect.width * Math.PI;
+  targetRotX = -mouseY / rect.height * Math.PI * 0.5;
+}, { passive: false });
+
+canvas.addEventListener('touchstart', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  mouseX = touch.clientX - rect.left;
+  mouseY = touch.clientY - rect.top;
+});
+
+function drawGrid(cx, cy, scale, alpha) {
+  ctx.strokeStyle = `rgba(108,92,231,${alpha * 0.15})`;
+  ctx.lineWidth = 0.5;
+  const n = 20;
+  const step = scale / n;
+  for (let i = -n; i <= n; i++) {
+    const p1 = project([-scale + i * step, 0, -scale], cx, cy, 1);
+    const p2 = project([-scale + i * step, 0, scale], cx, cy, 1);
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+
+    const p3 = project([-scale, 0, -scale + (i + n) * step], cx, cy, 1);
+    const p4 = project([scale, 0, -scale + (i + n) * step], cx, cy, 1);
+    ctx.beginPath();
+    ctx.moveTo(p3.x, p3.y);
+    ctx.lineTo(p4.x, p4.y);
+    ctx.stroke();
+  }
+}
+
+function drawParticles(cx, cy, scale, alpha) {
+  particles.forEach(p => {
+    let rp = [p.x, p.y, p.z];
+    rp = rotateX(rp, rotX);
+    rp = rotateY(rp, rotY);
+    const proj = project(rp, cx, cy, scale * 0.5);
+    if (proj.x < cx - 300 || proj.x > cx + 300 || proj.y < cy - 250 || proj.y > cy + 250) return;
+    ctx.fillStyle = `rgba(${p.color},${p.alpha * alpha})`;
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+function drawShape3D(points, lines, cx, cy, scale, color, alpha, highlight, proofProgress) {
+  let rotPoints = points.map(p => {
+    let rp = [p[0], p[1], p[2]];
+    rp = rotateX(rp, rotX + rotY * 0.5);
+    rp = rotateY(rp, rotY + rotX * 0.3);
+    return rp;
+  });
+
+  // Draw lines
+  lines.forEach(([i, j]) => {
+    const p1 = project(rotPoints[i], cx, cy, scale);
+    const p2 = project(rotPoints[j], cx, cy, scale);
+
+    if (highlight) {
+      const t = proofProgress;
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const distFromCenter = Math.sqrt((midX - cx) ** 2 + (midY - cy) ** 2);
+      const isActive = distFromCenter < 150 * (1 - t * 0.5);
+
+      ctx.strokeStyle = isActive
+        ? `rgba(0,206,201,${alpha * 0.8})`
+        : `rgba(${color},${alpha * 0.3})`;
+      ctx.lineWidth = isActive ? 2 : 0.5;
+      ctx.shadowColor = isActive ? '#00cec9' : 'transparent';
+      ctx.shadowBlur = isActive ? 10 : 0;
+    } else {
+      ctx.strokeStyle = `rgba(${color},${alpha * 0.4})`;
+      ctx.lineWidth = 0.5;
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  });
+
+  // Draw nodes
+  rotPoints.forEach((rp, idx) => {
+    const proj = project(rp, cx, cy, scale);
+    if (proj.x < cx - 200 || proj.x > cx + 200 || proj.y < cy - 180 || proj.y > cy + 180) return;
+
+    const nodeAlpha = highlight
+      ? alpha * (0.3 + 0.7 * Math.abs(Math.sin(time * speed + idx * 0.5)))
+      : alpha * 0.6;
+
+    ctx.fillStyle = highlight
+      ? `rgba(0,206,201,${nodeAlpha})`
+      : `rgba(${color},${nodeAlpha})`;
+    ctx.shadowColor = highlight ? '#00cec9' : `rgba(${color},${alpha})`;
+    ctx.shadowBlur = highlight ? 15 : 8;
+
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+}
+
+function drawConjecture(cx, cy, scale, alpha) {
+  const rng = seededRandom(123);
+  const nPoints = 12 + Math.floor(complexity / 10);
+  const points = [];
+  for (let i = 0; i < nPoints; i++) {
+    const angle = (i / nPoints) * Math.PI * 2;
+    const r = 80 + rng() * 40;
+    points.push([Math.cos(angle) * r, Math.sin(angle) * r * 0.6, Math.cos(angle * 3) * 20]);
+  }
+  const lines = generateLines(points);
+  drawShape3D(points, lines, cx, cy, scale, '108,92,231', alpha, false, 0);
+
+  // Draw "bound" annotation
+  ctx.fillStyle = `rgba(162,155,254,${alpha * 0.8})`;
+  ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Conjecture Bound: N directions', cx, cy + scale + 30);
+
+  // Draw circle bound
+  ctx.strokeStyle = `rgba(108,92,231,${alpha * 0.3})`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 100, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawCounterexample(cx, cy, scale, alpha) {
+  const rng = seededRandom(456);
+  const nPoints = 18 + Math.floor(complexity / 5);
+  const points = [];
+
+  // Counterexample: scattered points that violate the bound
+  for (let i = 0; i < nPoints; i++) {
+    const phi = Math.acos(2 * rng() - 1);
+    const theta = rng() * Math.PI * 2;
+    const r = 60 + rng() * 50;
+    points.push([
+      r * Math.sin(phi) * Math.cos(theta),
+      r * Math.cos(phi),
+      r * Math.sin(phi) * Math.sin(theta)
+    ]);
+  }
+  const lines = generateLines(points);
+
+  // Animate counterexample formation
+  const formationProgress = Math.min(1, time * 0.3 * speed);
+  const fadeAlpha = alpha * Math.min(1, formationProgress);
+
+  drawShape3D(points, lines, cx, cy, scale, '108,92,231', fadeAlpha, true, 1 - formationProgress);
+
+  // "Counterexample" label
+  if (formationProgress > 0.5) {
+    ctx.fillStyle = `rgba(0,206,201,${alpha * 0.9})`;
+    ctx.font = 'bold 14px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✕ Counterexample Found!', cx, cy + scale + 30);
+  }
+}
+
+function drawCompare(cx, cy, scale, alpha) {
+  const halfW = canvas.width / (2 * devicePixelRatio);
+
+  // Left: Conjecture
+  const cx1 = halfW / 2;
+  const nPoints = 10;
+  const pts1 = [];
+  for (let i = 0; i < nPoints; i++) {
+    const angle = (i / nPoints) * Math.PI * 2;
+    pts1.push([Math.cos(angle) * 70, Math.sin(angle) * 70, Math.sin(angle * 2) * 15]);
+  }
+  const lines1 = generateLines(pts1);
+  drawShape3D(pts1, lines1, cx1, cy, scale * 0.6, '108,92,231', alpha, false, 0);
+  ctx.fillStyle = `rgba(162,155,254,${alpha})`;
+  ctx.font = '13px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Conjecture', cx1, cy + 120);
+
+  // Right: Counterexample
+  const cx2 = halfW * 1.5;
+  const nPoints2 = 18;
+  const pts2 = [];
+  for (let i = 0; i < nPoints2; i++) {
+    const phi = Math.acos(2 * ((i / nPoints2) * 2 - 1));
+    const theta = (i / nPoints2) * Math.PI * 2;
+    pts2.push([
+      70 * Math.sin(phi) * Math.cos(theta),
+      70 * Math.cos(phi),
+      70 * Math.sin(phi) * Math.sin(theta)
+    ]);
+  }
+  const lines2 = generateLines(pts2);
+  drawShape3D(pts2, lines2, cx2, cy, scale * 0.6, '108,92,231', alpha, true, 0);
+  ctx.fillStyle = `rgba(0,206,201,${alpha})`;
+  ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Counterexample', cx2, cy + 120);
+
+  // Middle comparison line
+  ctx.strokeStyle = `rgba(162,155,254,${alpha * 0.2})`;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(halfW, cy - 100);
+  ctx.lineTo(halfW, cy + 100);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawScanLines(cx, cy, scale, alpha) {
+  const scanY = cy + Math.sin(time * speed) * scale * 0.8;
+  const grad = ctx.createLinearGradient(0, scanY - 30, 0, scanY + 30);
+  grad.addColorStop(0, `rgba(108,92,231,0)`);
+  grad.addColorStop(0.5, `rgba(108,92,231,${alpha * 0.15})`);
+  grad.addColorStop(1, `rgba(108,92,231,0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, scanY - 30, canvas.width / devicePixelRatio, 60);
+}
+
+function drawConfetti(cx, cy, scale, alpha) {
+  for (let i = 0; i < 20; i++) {
+    const angle = time * speed * 2 + i * 0.3;
+    const dist = 150 + Math.sin(time * speed + i) * 50;
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist * 0.5;
+    const size = 3 + Math.sin(time * speed + i * 2) * 2;
+    const colors = ['108,92,231', '0,206,201', '253,203,110', '162,155,254'];
+    const color = colors[i % colors.length];
+    ctx.fillStyle = `rgba(${color},${alpha * (0.3 + Math.sin(time * speed + i) * 0.2)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, Math.max(1, size), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function updateStats() {
+  const errorPct = proofStep >= 2 ? Math.min(95, 30 + proofStep * 20 + Math.sin(time) * 5) : Math.max(0, 30 - time * speed * 2);
+  const conf = proofStep >= 2 ? Math.min(99, 60 + proofStep * 15) : Math.max(10, 10 + proofStep * 20);
+  const points = proofStep >= 2 ? 15 + Math.floor(complexity / 3) : Math.floor(time * speed * 2);
+  const dir = proofStep >= 2 ? Math.floor(12 + complexity / 5) : Math.floor(complexity / 8);
+
+  document.getElementById('stat-points').textContent = points;
+  document.getElementById('stat-direction').textContent = dir;
+  document.getElementById('stat-error').textContent = errorPct.toFixed(1) + '%';
+  document.getElementById('stat-confidence').textContent = conf.toFixed(0) + '%';
+}
+
+function updateSteps() {
+  const stepEls = document.querySelectorAll('.step');
+  const progressEl = document.getElementById('proof-progress');
+
+  stepEls.forEach((el, i) => {
+    el.classList.remove('active', 'done');
+    if (i < proofStep) el.classList.add('done');
+    if (i === proofStep) el.classList.add('active');
+  });
+
+  const progress = proofStep >= 0 ? ((proofStep + 1) / 4) * 100 : 0;
+  progressEl.style.width = Math.min(100, progress) + '%';
+}
+
+function runProof() {
+  if (proofActive) return;
+  proofActive = true;
+  proofStep = 0;
+  updateSteps();
+  document.getElementById('run-proof-btn').textContent = '⏳ Running...';
+  document.getElementById('run-proof-btn').style.opacity = '0.6';
+
+  const steps = [0, 1, 2, 3];
+  const delay = 2000 / speed;
+
+  function nextStep() {
+    proofStep = steps.shift();
+    updateSteps();
+
+    if (steps.length === 0) {
+      proofActive = false;
+      document.getElementById('run-proof-btn').textContent = '▶ Run Proof';
+      document.getElementById('run-proof-btn').style.opacity = '1';
+      // Switch to counterexample view
+      if (mode !== 'counter') {
+        setMode('counter');
+      }
+    }
+  }
+
+  steps.forEach((_, i) => {
+    setTimeout(nextStep, delay * (i + 1));
+  });
+}
+
+function resetView() {
+  proofActive = false;
+  proofStep = -1;
+  setMode('conjecture');
+  updateSteps();
+  document.getElementById('run-proof-btn').textContent = '▶ Run Proof';
+  document.getElementById('run-proof-btn').style.opacity = '1';
+}
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btn-conjecture').classList.toggle('active', m === 'conjecture');
+  document.getElementById('btn-counter').classList.toggle('active', m === 'counter');
+  document.getElementById('btn-compare').classList.toggle('active', m === 'compare');
+}
+
+function updateDim(val) {
+  dimension = parseInt(val);
+  document.getElementById('dim-val').textContent = val;
+}
+
+function updateComplex(val) {
+  complexity = parseInt(val);
+  document.getElementById('complex-val').textContent = val + '%';
+}
+
+function updateSpeed(val) {
+  speed = parseInt(val);
+  document.getElementById('speed-val').textContent = val + 'x';
+}
+
+// Animation loop
+initParticles();
+
+function animate() {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  const cx = w / 2;
+  const cy = h / 2;
+  const scale = Math.min(w, h) * 0.45;
+
+  time += 0.016 * speed;
+
+  // Smooth rotation
+  rotX += (targetRotX - rotX) * 0.05;
+  rotY += (targetRotY - rotY) * 0.05;
+
+  // Clear
+  ctx.clearRect(0, 0, w, h);
+
+  // Background gradient
+  const bgGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, scale * 2);
+  bgGrad.addColorStop(0, '#0e0e18');
+  bgGrad.addColorStop(1, '#0a0a0f');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Draw grid
+  drawGrid(cx, cy, scale, 1);
+
+  // Draw particles
+  drawParticles(cx, cy, scale, 1);
+
+  // Draw based on mode
+  if (mode === 'conjecture') {
+    drawConjecture(cx, cy, scale, 0.8);
+  } else if (mode === 'counter') {
+    drawCounterexample(cx, cy, scale, 0.9);
+  } else if (mode === 'compare') {
+    drawCompare(cx, cy, scale, 0.8);
+  }
+
+  // Scan line
+  drawScanLines(cx, cy, scale, 1);
+
+  // QED celebration
+  if (proofStep >= 3) {
+    drawConfetti(cx, cy, scale, 1);
+    ctx.fillStyle = 'rgba(0,206,201,0.9)';
+    ctx.font = 'bold 24px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#00cec9';
+    ctx.shadowBlur = 20;
+    ctx.fillText('Q.E.D. — Conjecture Disproved', cx, cy - scale - 20);
+    ctx.shadowBlur = 0;
+  }
+
+  updateStats();
+
+  requestAnimationFrame(animate);
+}
+
+// Hide loading screen
+setTimeout(() => {
+  document.getElementById('loading').classList.add('hidden');
+}, 800);
+
+animate();
+</script>
+</body>
+</html>
